@@ -565,6 +565,12 @@ func (m *model) drawRoleEditor(add func(...string), inner int) string {
 		if e.focus != i {
 			in.cur = 0 // show the start of a long value
 		}
+		if i == reSkills && e.focus != i && in.String() == "" {
+			// an empty skills field names the library, the way the
+			// new-task form's does, so the field says what enter offers
+			add(label + onp(bg3)(fill(" "+pFaint(ansi.Truncate(skillsHint(m.opt.Skills), fw-2, "…")), fw, bg3)))
+			return
+		}
 		add(label + textField(in, fw, e.focus == i))
 		if hint != "" {
 			add(strings.Repeat(" ", labelW) + pFaint(fit(hint, fw)))

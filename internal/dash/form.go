@@ -1114,6 +1114,23 @@ func (f *form) renderTeamHead(add func(...string), lines *[]string, inner int, f
 		pDim(fit("Change a role, effort or skill freely; a new model starts that agent afresh.", inner)))
 }
 
+// skillsHint says what an empty skills field offers: the library's skills
+// by name, or that there is no library to pick from. The new-task form and
+// the role editor both show it, so the two fields say the same thing.
+func skillsHint(lib func() []Choice) string {
+	if lib == nil {
+		return "none · ⏎ picks from your library"
+	}
+	var names []string
+	for _, c := range lib() {
+		names = append(names, c.Value)
+	}
+	if len(names) == 0 {
+		return "none · your skill library is empty (ackn4th skills import)"
+	}
+	return "none · ⏎ picks from your library: " + strings.Join(names, ", ")
+}
+
 // skillsRow adds the task's skills field: when empty and not being typed
 // in, a hint naming the library's skills. An open skills picker hangs
 // under it.
@@ -1124,19 +1141,7 @@ func (f *form) skillsRow(add func(...string), lines *[]string, inner int, focuse
 	}
 	field := textField(f.skills, w, focused)
 	if f.skills.String() == "" && !focused {
-		hint := "none · ⏎ picks from your library"
-		if f.opt.Skills != nil {
-			var names []string
-			for _, c := range f.opt.Skills() {
-				names = append(names, c.Value)
-			}
-			if len(names) > 0 {
-				hint = "none · ⏎ picks from your library: " + strings.Join(names, ", ")
-			} else {
-				hint = "none · your skill library is empty (ackn4th skills import)"
-			}
-		}
-		field = onp(bg3)(fill(" "+pFaint(ansi.Truncate(hint, w-2, "…")), w, bg3))
+		field = onp(bg3)(fill(" "+pFaint(ansi.Truncate(skillsHint(f.opt.Skills), w-2, "…")), w, bg3))
 	}
 	if focused && f.drop == nil {
 		field += pDim(fit("  ⏎ pick list", 14))

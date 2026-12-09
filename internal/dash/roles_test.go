@@ -299,6 +299,14 @@ func TestRoleEditorPicksSkills(t *testing.T) {
 		t.Fatalf("saved %+v, %v", r, err)
 	}
 
+	// An empty skills field names the library, the way the new-task
+	// form's does, so the editor says what enter would offer.
+	m.opt.Skills = func() []Choice { return []Choice{{Value: "go-style", Note: "How we write Go"}} }
+	key(m, "e")
+	m.roles.edit.fields[reSkills] = newInput("")
+	m.roles.edit.focus = reName
+	checkScreen(t, m, [2]int{120, 40}, "picks from your library: go-style")
+
 	// With nothing to pick it says so instead of opening.
 	m.opt.Skills = func() []Choice { return nil }
 	key(m, "e")
