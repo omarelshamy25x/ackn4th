@@ -270,19 +270,19 @@ func TestRoleEditorPicksSkills(t *testing.T) {
 	e.fields[reSkills] = newInput("gone, go-style")
 	e.focus = reSkills
 	pressKeys("enter")
-	if e.drop == nil || len(e.drop.choices) != 3 {
-		t.Fatalf("enter should open the picker with the library and the missing skill: %+v", e.drop)
+	if e.skills.drop == nil || len(e.skills.drop.choices) != 3 {
+		t.Fatalf("enter should open the picker with the library and the missing skill: %+v", e.skills.drop)
 	}
 	checkScreen(t, m, [2]int{120, 40}, "OWASP Top 10")
 	checkScreen(t, m, [2]int{120, 40}, "not in your library")
 	checkScreen(t, m, [2]int{120, 40}, "space picks")
 	pressKeys("esc")
-	if e.drop != nil || e.fields[reSkills].String() != "gone, go-style" {
+	if e.skills.drop != nil || e.fields[reSkills].String() != "gone, go-style" {
 		t.Fatalf("esc should change nothing: %q", e.fields[reSkills].String())
 	}
 	// detach go-style, attach owasp-audit, detach gone
 	pressKeys("enter", "space", "down", "space", "down", "space", "enter")
-	if e.drop != nil || e.fields[reSkills].String() != "owasp-audit" {
+	if e.skills.drop != nil || e.fields[reSkills].String() != "owasp-audit" {
 		t.Fatalf("skills = %q", e.fields[reSkills].String())
 	}
 	pressKeys("enter", "space", "enter") // attach go-style again, after the one kept
@@ -313,7 +313,7 @@ func TestRoleEditorPicksSkills(t *testing.T) {
 	m.roles.edit.fields[reSkills] = newInput("")
 	m.roles.edit.focus = reSkills
 	pressKeys("enter")
-	if m.roles.edit.drop != nil || !strings.Contains(m.roles.edit.err, "library is empty") {
-		t.Errorf("an empty library: drop %v, err %q", m.roles.edit.drop != nil, m.roles.edit.err)
+	if m.roles.edit.skills.drop != nil || !strings.Contains(m.roles.edit.err, "library is empty") {
+		t.Errorf("an empty library: drop %v, err %q", m.roles.edit.skills.drop != nil, m.roles.edit.err)
 	}
 }

@@ -4,13 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dethmasque/ackn4th/internal/role"
-	"github.com/dethmasque/ackn4th/internal/skill"
 )
 
 // The roles screen (R): every role, built-in and the user's own, with an
@@ -71,9 +69,8 @@ type roleEditor struct {
 	fields  [rePrompt + 1]input
 	focus   int
 	err     string
-	replace bool      // ctrl+s again replaces an existing role
-	drop    *dropdown // the skills picker, while it is open
-	dropRow int       // the skills row's line in the editor, set while drawing
+	replace bool        // ctrl+s again replaces an existing role
+	skills  skillsField // the skills field and its library picker
 }
 
 // roleLabelW is the width of the editor's field labels.
@@ -139,6 +136,7 @@ func newRoleEditor(r *role.Role, isNew bool) *roleEditor {
 	e.fields[reSummary] = newInput(r.Summary)
 	e.fields[reExpertise] = newInput(strings.Join(r.Expertise, ", "))
 	e.fields[reSkills] = newInput(strings.Join(r.Skills, ", "))
+	e.skills.in = &e.fields[reSkills]
 	e.fields[reWritable] = newInput(strings.Join(r.Writable, ", "))
 	e.fields[rePrompt] = newInput(r.Prompt)
 	e.fields[rePrompt].cur = 0 // instructions are read from the top
@@ -237,8 +235,8 @@ func (m *model) roleEditKey(k string) {
 	if k != "ctrl+s" {
 		e.replace = false
 	}
-	if e.drop != nil {
-		m.roleDropKey(k)
+	if e.skills.key(k) {
+		e.err = ""
 		return
 	}
 	switch k {
@@ -274,7 +272,9 @@ func (m *model) roleEditKey(k string) {
 			return
 		}
 		if k == "enter" && e.focus == reSkills {
-			m.openRoleSkills()
+			if err := e.skills.open(m.opt.Skills); err != nil {
+				e.err = err.Error()
+			}
 			return
 		}
 		if k == "enter" && e.focus != rePrompt {
@@ -290,54 +290,6 @@ func (m *model) roleEditKey(k string) {
 	if e.focus < len(e.fields) && (e.isNew || e.focus != reName) {
 		if e.fields[e.focus].edit(k, e.focus == rePrompt) {
 			e.err = ""
-		}
-	}
-}
-
-// openRoleSkills shows the skills picker under the editor's skills field:
-// the library's skills with the role's ticked, the same list the new-task
-// form opens on its skills field.
-func (m *model) openRoleSkills() {
-	e := m.roles.edit
-	d, err := skillsDropdown(m.opt.Skills, skill.SplitNames(e.fields[reSkills].String()))
-	if err != nil {
-		e.err = err.Error()
-		return
-	}
-	e.drop = d
-}
-
-// roleDropKey moves in the skills picker, ticks with space, and takes the
-// ticks with enter.
-func (m *model) roleDropKey(k string) {
-	e := m.roles.edit
-	d := e.drop
-	switch k {
-	case "esc":
-		e.drop = nil
-	case "up", "k":
-		d.idx = (d.idx - 1 + len(d.choices)) % len(d.choices)
-	case "down", "j":
-		d.idx = (d.idx + 1) % len(d.choices)
-	case "pgup":
-		d.idx = max(0, d.idx-8)
-	case "pgdown":
-		d.idx = min(len(d.choices)-1, d.idx+8)
-	case "space":
-		d.multi[d.idx] = !d.multi[d.idx]
-	case "enter", "tab":
-		e.fields[reSkills] = newInput(pickSkillsInto(e.fields[reSkills].String(), d))
-		e.drop, e.err = nil, ""
-	default:
-		// Type a letter to jump to the next skill starting with it.
-		if r := []rune(k); len(r) == 1 && unicode.IsLetter(r[0]) {
-			for n := 1; n <= len(d.choices); n++ {
-				i := (d.idx + n) % len(d.choices)
-				if strings.HasPrefix(strings.ToLower(d.choices[i].label()), strings.ToLower(k)) {
-					d.idx = i
-					break
-				}
-			}
 		}
 	}
 }
@@ -473,10 +425,10 @@ func (m *model) drawRoles(lines []string) string {
 	x, y := (m.w-w-2)/2, max(0, (m.h-1-h-1)/2)
 	shadow(lines, x, y, w, h, m.w)
 	overlayAt(lines, box, x, y, m.w)
-	if e := v.edit; e != nil && e.drop != nil {
-		d := e.drop
+	if e := v.edit; e != nil && e.skills.drop != nil {
+		d := e.skills.drop
 		d.w = min(inner-roleLabelW, 64)
-		field := y + 1 + e.dropRow // the line the skills field is on
+		field := y + 1 + e.skills.dropRow // the line the skills field is on
 		below := m.h - 2 - (field + 1) - 2
 		above := field - 2
 		rows := min(len(d.choices), 10)
@@ -565,10 +517,8 @@ func (m *model) drawRoleEditor(add func(...string), inner int) string {
 		if e.focus != i {
 			in.cur = 0 // show the start of a long value
 		}
-		if i == reSkills && e.focus != i && in.String() == "" {
-			// an empty skills field names the library, the way the
-			// new-task form's does, so the field says what enter offers
-			add(label + onp(bg3)(fill(" "+pFaint(ansi.Truncate(skillsHint(m.opt.Skills), fw-2, "…")), fw, bg3)))
+		if i == reSkills {
+			add(label + e.skills.field(m.opt.Skills, fw, e.focus == i))
 			return
 		}
 		add(label + textField(in, fw, e.focus == i))
@@ -581,7 +531,7 @@ func (m *model) drawRoleEditor(add func(...string), inner int) string {
 	row(reTitle, "")
 	row(reSummary, "")
 	row(reExpertise, "labels for people, comma-separated, e.g. Go, API design · agents don't see them")
-	e.dropRow = line
+	e.skills.dropRow = line
 	row(reSkills, "skills from your library (ackn4th skills) · ⏎ picks them · every agent with the role follows them")
 	row(reWritable, "globs, comma-separated, e.g. src/**, *.md · empty = read-only · ** = everything")
 	add("", bold(pLime("INSTRUCTIONS"))+pDim("   what the agent should do and care about · enter adds a line"))
